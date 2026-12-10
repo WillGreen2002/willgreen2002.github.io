@@ -76,19 +76,18 @@
   /* ---- banner: the pixel world, with nothing written on it ---- */
   .banner{position:relative;height:clamp(210px,38svh,380px);overflow:hidden;background:#0B0C0B}
   .banner canvas{position:absolute;top:0;left:50%;transform:translateX(-50%);image-rendering:pixelated;image-rendering:crisp-edges}
-  .controls{position:absolute;right:14px;bottom:14px;display:flex;align-items:center;gap:6px;
+  .controlbar{max-width:640px;margin:0 auto;padding:12px 26px 0;display:flex;justify-content:flex-end}
+  @media(min-width:1000px){.controlbar{max-width:1012px}}
+  .controls{display:flex;align-items:center;gap:6px;
     padding:5px;background:rgba(17,16,14,.9);border:1px solid rgba(233,227,214,.16);border-radius:3px}
+  .hint{font-family:var(--mono);font-size:12px;letter-spacing:.06em;color:var(--accent-soft);padding:0 6px 0 4px;cursor:pointer;white-space:nowrap;user-select:none}
+  .hint:hover{color:var(--bone)}
   .greenbtn{display:inline-flex;align-items:center;gap:10px;background:none;border:1px solid color-mix(in srgb,var(--accent-soft) 45%,transparent);
     color:var(--bone);font-family:var(--mincho);font-size:1rem;letter-spacing:.04em;padding:6px 16px 7px 12px;cursor:pointer;border-radius:2px;
     transition:border-color .3s ease,background .3s ease}
   .greenbtn:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
   .swatch{width:11px;height:11px;background:var(--accent);border-radius:1px}
-  .swatches{display:flex}
-  .swatches button,.pause{width:24px;height:30px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}
-  .swatches button::before{content:"";width:10px;height:10px;background:var(--c);border-radius:1px;opacity:.55;transition:opacity .2s,transform .2s}
-  .swatches button:hover::before{opacity:1}
-  .swatches button[aria-current="true"]::before{opacity:1;outline:1px solid var(--bone);outline-offset:2px}
-  .pause{color:var(--muted)}
+  .pause{width:24px;height:30px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center;color:var(--muted)}
   .pause:hover{color:var(--bone)}
   .pause svg{width:10px;height:10px}
   button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:2px}
@@ -133,7 +132,6 @@
   .photo::before{content:"";position:absolute;inset:0;border-radius:2px;pointer-events:none;z-index:2;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent-soft) 30%,transparent)}
   .photo:hover::after{opacity:0}.photo:hover img{filter:none}
   @media(hover:none){.photo::after{opacity:.1}}
-  @media(max-width:520px){.swatches{display:none}}
   @media(max-width:520px){.photo{float:none;width:96px;margin:0 0 16px}.role{font-size:11.5px;letter-spacing:.06em;margin-bottom:22px}}
   p.body{margin:0 0 18px;color:var(--body);max-width:48ch}
   section{margin:36px 0 0;clear:both}
@@ -184,13 +182,15 @@
 
 <header class="banner" id="scene">
   <canvas id="world" role="img" aria-label=""></canvas>
-  <div class="controls">
-    <button class="greenbtn" id="btn" aria-label="Next green molecule" aria-describedby="cap"><span class="swatch" aria-hidden="true"></span>green</button>
-    <div class="swatches" id="pager" role="group" aria-label="Choose a molecule"></div>
-    <button class="pause" id="pause" type="button" aria-label="Pause animation" aria-pressed="false"><svg viewBox="0 0 10 10" fill="currentColor"><rect x="1" y="1" width="3" height="8"/><rect x="6" y="1" width="3" height="8"/></svg></button>
-  </div>
 </header>
 <svg class="seam" viewBox="0 0 600 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0,5 L64,4 L118,2.5 L170,6 L214,7 L278,3.5 L342,2 L400,5.5 L458,7 L530,3.5 L600,4.5"/></svg>
+<div class="controlbar">
+  <div class="controls">
+    <button class="greenbtn" id="btn" aria-label="Next green molecule" aria-describedby="cap"><span class="swatch" aria-hidden="true"></span>green</button>
+    <span class="hint" id="hint" aria-hidden="true">← click here</span>
+    <button class="pause" id="pause" type="button" aria-label="Pause animation" aria-pressed="false"><svg viewBox="0 0 10 10" fill="currentColor"><rect x="1" y="1" width="3" height="8"/><rect x="6" y="1" width="3" height="8"/></svg></button>
+  </div>
+</div>
 
 <div class="page">
 <div class="specimen">
@@ -364,7 +364,7 @@ var SCENES=[
 
 /* ---------- molecule drawing ---------- */
 var mol=document.getElementById("mol"),cap=document.getElementById("cap"),
-    btn=document.getElementById("btn"),scene=document.getElementById("scene"),pager=document.getElementById("pager"),
+    btn=document.getElementById("btn"),scene=document.getElementById("scene"),
     zoom=document.getElementById("enlarge-structure");
 
 function drawMolecule(spec){
@@ -7610,7 +7610,12 @@ function frame(now){
 function wake(){if(!running&&!paused&&!held&&!REDUCED){running=true;last=0;requestAnimationFrame(frame);}}
 
 /* ---------- scene switching ---------- */
-var idx=Math.max(0,SCENES.map(function(s){return s.key;}).indexOf("xylindein")),busy=false,dots=[],held=false;  // open on the beechwood
+// open on a random world, never the one the last visit opened on
+var idx=(function(){var n=SCENES.length,prev=-1;
+  try{prev=SCENES.map(function(s){return s.key;}).indexOf(localStorage.getItem("openedOn"));}catch(e){}
+  var i=Math.floor(Math.random()*(prev<0?n:n-1));if(prev>=0&&i>=prev)i++;
+  try{localStorage.setItem("openedOn",SCENES[i].key);}catch(e){}
+  return i;})(),busy=false,held=false;
 function setAccent(sc){var rs=document.documentElement.style;rs.setProperty("--accent",sc.accent);rs.setProperty("--accent-soft",sc.soft);
   document.querySelector('meta[name="theme-color"]').setAttribute("content",mixHex("#151412",sc.accent,.12));}
 function showText(i){
@@ -7620,7 +7625,6 @@ function showText(i){
   spec.sub.split(" · ").forEach(function(part){cap.appendChild(document.createTextNode(" · "));var n=document.createElement("span");n.className="nb";n.textContent=part;cap.appendChild(n);});
   cv.setAttribute("aria-label",sc.desc);
   cap.style.animation="none";cap.offsetHeight;cap.style.animation="";
-  dots.forEach(function(d,j){d.setAttribute("aria-current",j===i?"true":"false");});
 }
 function startWorld(i,style){
   SOFT=C(mixHex(SCENES[i].soft,"#FFFFFF",.4));
@@ -7638,9 +7642,8 @@ function go(i){
   setTimeout(function(){scene.classList.remove("out");showText(i);busy=false;},340);
 }
 function next(){go((idx+1)%SCENES.length);}
-SCENES.forEach(function(sc,i){var d=document.createElement("button");d.type="button";d.style.setProperty("--c",sc.accent);
-  var nm=sc.build().name;d.title=nm;d.setAttribute("aria-label","Show "+nm);d.addEventListener("click",function(){go(i);});pager.appendChild(d);dots.push(d);});
 btn.addEventListener("click",next);
+document.getElementById("hint").addEventListener("click",next);
 var pauseBtn=document.getElementById("pause");
 var ICON_PAUSE='<svg viewBox="0 0 10 10" fill="currentColor"><rect x="1" y="1" width="3" height="8"/><rect x="6" y="1" width="3" height="8"/></svg>',
     ICON_PLAY='<svg viewBox="0 0 10 10" fill="currentColor"><path d="M2 1l7 4-7 4z"/></svg>';
